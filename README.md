@@ -1,2 +1,152 @@
-# youtubepro-9router-public
-youtubepro (Apache-2.0 upstream AgriciDaniel/youtubepro) patched to use 9Router OpenAI-compatible API. Deploy source for Coolify.
+<p align="center">
+  <img src="client/public/youtube-pro.svg" width="88" alt="YouTube Pro logo">
+</p>
+
+<h1 align="center">YouTube Pro</h1>
+
+<p align="center">
+  Research, understand, write, and package a YouTube video in one local-first workflow.
+</p>
+
+YouTube Pro is an evidence-grounded workspace for YouTube research, idea selection, script writing, and thumbnail creation. It combines public YouTube Data API v3 records with AI analysis through a 9Router OpenAI-compatible gateway while keeping API keys on the server.
+
+> **Fork note:** This repository is a private fork of [AgriciDaniel/youtubepro](https://github.com/AgriciDaniel/youtubepro) (Apache License 2.0, see [LICENSE](LICENSE)), based on upstream commit `63cd9b9c2ad19b9941a763be3d5cfcbd9bc13b25`. The only functional change is the AI backend: Gemini (`@google/genai`) is replaced by 9Router (`/chat/completions` for text, `/images/generations` for thumbnails). Product screenshots below link to the upstream repository.
+
+YouTube Pro is an independent project. It is not affiliated with, endorsed by, or sponsored by YouTube or Google. YouTube and Google product names are trademarks of their respective owners.
+
+## Product tour
+
+### Research analytics
+
+Search a topic, inspect the returned public-data snapshot, compare momentum and publication patterns, review data coverage, and continue into AI-assisted insights and ideas.
+
+![YouTube Pro research analytics with video performance, momentum, duration, and publication graphs](https://raw.githubusercontent.com/AgriciDaniel/youtubepro/main/docs/images/research-analytics.png)
+
+### Source videos
+
+Review every video included in the active public-data snapshot, with thumbnails, channel information, views, publication timing, likes, and comments visible in one grid.
+
+![YouTube Pro source-video grid showing every video used in the research snapshot](https://raw.githubusercontent.com/AgriciDaniel/youtubepro/main/docs/images/research-source-videos.png)
+
+### AI Insights
+
+Turn the active snapshot into a scan-first research brief with audience questions, opportunity themes, recommended moves, and a clear separation between observed evidence, inference, and metrics that require YouTube Studio.
+
+![YouTube Pro AI Insights with visual summaries, evidence balance, and an expandable evidence ledger](https://raw.githubusercontent.com/AgriciDaniel/youtubepro/main/docs/images/research-ai-insights.png)
+
+### Script teleprompter
+
+Turn a selected idea into an editable script, then read it in a focused teleprompter with pace, size, cue, undo, and playback controls.
+
+![YouTube Pro teleprompter with playback and reading controls](https://raw.githubusercontent.com/AgriciDaniel/youtubepro/main/docs/images/script-teleprompter.png)
+
+### Thumbnail Creator
+
+Describe the outcome once, add optional references or advanced controls, generate a readable 16:9 thumbnail, and create variations from the same workflow.
+
+![YouTube Pro Thumbnail Creator with a generated thumbnail preview and minimal creation controls](https://raw.githubusercontent.com/AgriciDaniel/youtubepro/main/docs/images/thumbnail-creator.png)
+
+These screenshots come from a live local development build using public YouTube metadata. They are not generated interface mockups.
+
+## Workflow
+
+The product follows one continuous workflow:
+
+1. **Research**: Search up to 50 public YouTube videos, review the overview, analytics, coverage, and every returned video.
+2. **AI Insights**: The 9Router text model analyzes the exact active research snapshot. Claims retain their snapshot identity and source video IDs, or are explicitly labeled as aggregate inference or as requiring YouTube Studio.
+3. **Grounded Ideas**: Ideas generate automatically after valid Insights. Select one idea, then explicitly proceed to Script Writer.
+4. **Script Writer**: Generate and edit a script from the selected idea package and its evidence. Section and paragraph regeneration use the same bounded evidence context.
+5. **Thumbnail Creator**: Use the selected promise and thumbnail concept, outcome-oriented presets, editable controls, and up to three permitted references.
+
+There is no standalone Ideas screen. The legacy `/ideas` path redirects to the Ideas section inside Research.
+
+Each press of **New Workflow** creates a separate local project. The sidebar keeps the eight most recent workflows in browser IndexedDB, lets the user rename or delete them, and reopens the last active Research, Script, or Thumbnail step. Research snapshots, generated ideas, editable scripts, thumbnail briefs, and generated thumbnail results are restored together. Uploaded reference images are intentionally not retained, so permission and file selection are fresh for every later generation.
+
+## Requirements
+
+- Node.js 22.12 or newer. CI verifies Node.js 22.12 and the current Node.js 24 LTS line.
+- A YouTube Data API v3 key for Research.
+- A 9Router gateway (base URL + API key) for Insights, Ideas, scripts, and thumbnails.
+
+Copy the example configuration and fill it locally:
+
+```bash
+cp .env.example .env
+npm install
+npm run dev
+```
+
+The server listens on `127.0.0.1:5000` by default. Open `http://127.0.0.1:5000`.
+
+You can instead start without a YouTube key and enter it in **Settings**. Settings writes the replacement to the ignored `.env` file with owner-only permissions; saved values are never returned to the browser. Settings accepts direct loopback, same-origin requests only and rejects normal forwarded or reverse-proxy requests. 9Router configuration is server-environment-only: Settings only shows whether it is configured and which models are selected, and never exposes the key.
+
+## Configuration
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `YOUTUBE_API_KEY` | YouTube Data API v3 search and enrichment | Required for Research |
+| `NINEROUTER_BASE_URL` | 9Router OpenAI-compatible base URL, e.g. `https://9router.example.ts.net/v1` | Required for AI features |
+| `NINEROUTER_API_KEY` | 9Router bearer key (server-side only, never sent to the browser) | Required for AI features |
+| `NINEROUTER_TEXT_MODEL` | Research, Ideas, Script, and regeneration model/combo | `YouTubePro` |
+| `NINEROUTER_IMAGE_MODEL` | Thumbnail generation model/combo | `Image` |
+| `PORT` | Local HTTP port | `5000` |
+| `HOST` | Bind address | `127.0.0.1` |
+
+AI text calls use `POST {NINEROUTER_BASE_URL}/chat/completions`; thumbnails use `POST {NINEROUTER_BASE_URL}/images/generations` (`b64_json` and `url` responses are both converted to a data URL server-side). Model output is parsed defensively (markdown fences/reasoning preamble stripped, strict schema validation, exactly one corrective retry). The image endpoint has no reference-image input, so thumbnail generation with reference images — including variation mode, which sends the previous thumbnail as a reference — returns a clear error instead of silently ignoring them.
+
+## Data and request limits
+
+- Research query: 1 to 200 characters.
+- Research sample: 1 to 50 videos per search request. YouTube's overall result count is approximate and is labeled separately from the returned sample.
+- Research enrichment: public video statistics, duration, captions, tags, language, topic categories, selected status fields, live-stream details, and public channel metadata when available. Missing or private public fields remain unavailable, never zero-filled.
+- AI evidence input: exactly the active ordered snapshot, at most 50 videos, its deterministic aggregate analytics, enrichment coverage, warnings, filters, query, retrieval time, and snapshot ID.
+- Script input: topic up to 500 characters, custom tone traits up to 300, notes up to 5,000, script or section content up to 80,000 where applicable.
+- Thumbnail references: PNG or JPEG, 128 to 4096 pixels, at most 5 MB after preparation per image, 12 MB decoded total, and no more than three references. The browser also rejects source files over 10 MB before preparation.
+- Global JSON body: 18 MB, needed for the bounded base64 thumbnail references. URL-encoded input is limited to 64 KB and 100 parameters.
+- Billable YouTube and 9Router routes: 10 requests per client address per 60 seconds in this single-process local server.
+
+## Privacy and access model
+
+- There is no login screen, initial password, Thumbnail unlock, or Pro Script Studio gate.
+- API keys stay server-side and `.env` is ignored.
+- Recent workflow history stays in the current browser profile. It is not sent to a separate history service and never contains API keys.
+- Request and response bodies are not logged.
+- The application binds to loopback unless `HOST` is explicitly changed.
+- Do not expose the server directly to the internet. If remote access is required, add authentication and rate limiting at a trusted gateway, and disable or separately protect local Settings.
+- The in-memory rate limiter is per process. It is suitable for this local-first default, not a distributed public deployment.
+
+Thumbnail provenance/watermarking depends on the model behind the 9Router image combo. The application does not add a visible watermark.
+
+## Commands
+
+```bash
+npm run dev       # development server
+npm test          # contract and provider-behavior tests
+npm run check     # TypeScript check
+npm run build     # production client and server build
+npm start         # run the production build
+```
+
+Continuous integration runs the test suite, TypeScript check, and production build on every pull request and push to `main`.
+
+## Technology
+
+- React 18, TypeScript, Vite, Tailwind CSS, and shadcn/ui
+- Express 5
+- 9Router OpenAI-compatible gateway for AI text and image generation (no vendor SDK)
+- YouTube Data API v3
+- No server-side runtime database, session store, Passport authentication, or Replit-managed AI proxy
+
+## Quotas and costs
+
+YouTube search is quota-expensive compared with video and channel enrichment. 9Router model limits and pricing vary by the providers behind the selected combos. Check the current documentation before changing models or making the server remotely accessible:
+
+- [YouTube Data API quota costs](https://developers.google.com/youtube/v3/determine_quota_cost)
+
+## License
+
+YouTube Pro is open source under the [Apache License 2.0](LICENSE). Upstream: [AgriciDaniel/youtubepro](https://github.com/AgriciDaniel/youtubepro).
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the local quality gate. Report security issues privately according to [SECURITY.md](SECURITY.md), never in a public issue.
