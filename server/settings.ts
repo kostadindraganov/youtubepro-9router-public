@@ -1,0 +1,169 @@
+import { chmod, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { Request } from "express";
+import { z } from "zod";
+import { getNineRouterConfig } from "./ninerouter";
+
+const ENV_PATH = path.resolve(process.cwd(), ".env");
+const ENV_TEMP_PATH = path.resolve(process.cwd(), ".env.tmp");
+// Only the YouTube key is editable from local Settings. The 9Router key,
+// base URL, and models are server-environment-only: they are never accepted
+// from, or returned to, the browser (status exposes booleans/model names).
+const SUPPORTED_KEYS = ["YOUTUBE_API_KEY"] as const;
+
+type SupportedKey = (typeof SUPPORTED_KEYS)[number];
+
+export interface ApiKeySettings {
+  youtubeApiKey?: string;
+}
+
+export const apiKeySettingsSchema = z.object({
+  youtubeApiKey: z.string().trim().min(8).max(512).optional(),
+}).strict();
+
+function isLoopbackAddress(address: string | undefined): boolean {
+  if (!address) return false;
+  return address === "127.0.0.1"
+    || address === "::1"
+    || address.startsWith("::ffff:127.");
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (normalized === "localhost" || normalized === "::1") return true;
+  const octets = normalized.split(".");
+  return octets.length === 4
+    && octets[0] === "127"
+    && octets.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+export interface LocalSettingsRequestMetadata {
+  remoteAddress?: string;
+  host?: string;
+  origin?: string;
+  forwarded?: string;
+  xForwardedFor?: string;
+  xForwardedHost?: string;
+  xForwardedProto?: string;
+  via?: string;
+  secFetchSite?: string;
+}
+
+export function isTrustedLocalSettingsMetadata(input: LocalSettingsRequestMetadata): boolean {
+  if (!isLoopbackAddress(input.remoteAddress)) return false;
+  if (
+    input.forwarded
+    || input.xForwardedFor
+    || input.xForwardedHost
+    || input.xForwardedProto
+    || input.via
+  ) return false;
+
+  if (!input.host) return false;
+  if (/[@/\\\s%]/.test(input.host)) return false;
+  let hostUrl: URL;
+  try {
+    hostUrl = new URL(`http://${input.host}`);
+  } catch {
+    return false;
+  }
+  if (!isLoopbackHostname(hostUrl.hostname)) return false;
+
+  if (input.origin) {
+    try {
+      const origin = new URL(input.origin);
+      if (
+        !["http:", "https:"].includes(origin.protocol)
+        || !isLoopbackHostname(origin.hostname)
+        || origin.host !== hostUrl.host
+      ) return false;
+    } catch {
+      return false;
+    }
+  }
+
+  return !input.secFetchSite || input.secFetchSite === "same-origin" || input.secFetchSite === "none";
+}
+
+export function isLocalSettingsRequest(req: Request): boolean {
+  return isTrustedLocalSettingsMetadata({
+    remoteAddress: req.socket.remoteAddress,
+    host: req.get("host"),
+    origin: req.get("origin"),
+    forwarded: req.get("forwarded"),
+    xForwardedFor: req.get("x-forwarded-for"),
+    xForwardedHost: req.get("x-forwarded-host"),
+    xForwardedProto: req.get("x-forwarded-proto"),
+    via: req.get("via"),
+    secFetchSite: req.get("sec-fetch-site"),
+  });
+}
+
+export function getApiKeyStatus() {
+  const ninerouter = getNineRouterConfig();
+  return {
+    youtube: Boolean(process.env.YOUTUBE_API_KEY?.trim()),
+    ninerouter: ninerouter.configured,
+    models: {
+      text: ninerouter.textModel,
+      image: ninerouter.imageModel,
+    },
+  };
+}
+
+function validateApiKey(value: unknown, label: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") {
+    throw new Error(`${label} must be a string.`);
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length < 8 || trimmed.length > 512) {
+    throw new Error(`${label} must be between 8 and 512 characters.`);
+  }
+  if (/\r|\n|\0/.test(trimmed)) {
+    throw new Error(`${label} contains unsupported characters.`);
+  }
+  return trimmed;
+}
+
+function setEnvValue(contents: string, key: SupportedKey, value: string): string {
+  const assignment = `${key}=${JSON.stringify(value)}`;
+  const lines = contents.split(/\r?\n/);
+  const lineIndex = lines.findIndex((line) => line.startsWith(`${key}=`));
+
+  if (lineIndex >= 0) {
+    lines[lineIndex] = assignment;
+  } else {
+    if (lines.length > 0 && lines.at(-1) !== "") lines.push("");
+    lines.push(assignment);
+  }
+
+  return `${lines.join("\n").replace(/\n+$/, "")}\n`;
+}
+
+export async function saveApiKeySettings(input: ApiKeySettings) {
+  const youtubeApiKey = validateApiKey(input.youtubeApiKey, "YouTube API key");
+
+  if (!youtubeApiKey) {
+    throw new Error("Enter a replacement YouTube API key to save. 9Router is configured in the server environment only.");
+  }
+
+  let contents = "";
+  try {
+    contents = await readFile(ENV_PATH, "utf8");
+  } catch (error: any) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+
+  contents = setEnvValue(contents, "YOUTUBE_API_KEY", youtubeApiKey);
+
+  await writeFile(ENV_TEMP_PATH, contents, { encoding: "utf8", mode: 0o600 });
+  await rename(ENV_TEMP_PATH, ENV_PATH);
+  await chmod(ENV_PATH, 0o600);
+
+  process.env.YOUTUBE_API_KEY = youtubeApiKey;
+
+  return getApiKeyStatus();
+}
