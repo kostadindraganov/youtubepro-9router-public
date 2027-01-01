@@ -27,7 +27,7 @@ function validateEvidenceSources(
     claim.sourceVideoIds.forEach((sourceId, sourceIndex) => {
       if (!allowedSourceIds.has(sourceId)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["evidenceContext", "evidenceClaims", claimIndex, "sourceVideoIds", sourceIndex],
           message: `Evidence referenced unsupported source video ID: ${sourceId}`,
         });
@@ -54,7 +54,7 @@ export const scriptRegenerationOutputSchema = z.object({
 }).strict().superRefine((value, ctx) => {
   if (new Set(value.evidenceClaimIds).size !== value.evidenceClaimIds.length) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["evidenceClaimIds"],
       message: "Evidence claim IDs must be unique",
     });

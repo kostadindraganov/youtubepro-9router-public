@@ -17,7 +17,7 @@ export const evidenceClaimSchema = z.object({
 }).strict().superRefine((claim, ctx) => {
   if (claim.evidenceClass === "observed" && claim.sourceVideoIds.length === 0) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["sourceVideoIds"],
       message: "Observed claims require at least one source video ID",
     });
@@ -56,7 +56,7 @@ export const researchEvidenceContextSchema = z.object({
   context.evidenceClaims.forEach((claim, index) => {
     if (claim.snapshotId !== context.snapshotId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["evidenceClaims", index, "snapshotId"],
         message: "Evidence claim snapshot must match the active research snapshot",
       });
@@ -91,7 +91,7 @@ export const scriptEvidenceContextSchema = z.object({
   claims.forEach((claim, index) => {
     if (claim.snapshotId !== context.snapshotId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["evidenceClaims", index, "snapshotId"],
         message: "Evidence claim snapshot must match the selected idea snapshot",
       });
