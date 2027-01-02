@@ -138,13 +138,13 @@ const thumbnailImageDataUrlSchema = z.string().superRefine((value, ctx) => {
   const image = inspectThumbnailImageDataUrl(value);
   if (!image) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: "Reference image must be a valid PNG or JPEG data URL",
     });
     return;
   }
   if (image.bytes > THUMBNAIL_MAX_IMAGE_BYTES) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Reference image exceeds 5 MB" });
+    ctx.addIssue({ code: "custom", message: "Reference image exceeds 5 MB" });
   }
   if (
     image.width < THUMBNAIL_MIN_IMAGE_DIMENSION
@@ -153,7 +153,7 @@ const thumbnailImageDataUrlSchema = z.string().superRefine((value, ctx) => {
     || image.height > THUMBNAIL_MAX_IMAGE_DIMENSION
   ) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: "Reference image dimensions must be between 128 and 4096 pixels",
     });
   }
@@ -185,7 +185,7 @@ export const thumbnailGenerationRequestSchema = z.object({
 }).strict().superRefine((request, ctx) => {
   if (request.referenceImages.length > 0 && !request.referenceRightsConfirmed) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["referenceRightsConfirmed"],
       message: "Confirm that you have permission to use every reference image",
     });
@@ -196,21 +196,21 @@ export const thumbnailGenerationRequestSchema = z.object({
   }, 0);
   if (totalBytes > THUMBNAIL_MAX_TOTAL_IMAGE_BYTES) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["referenceImages"],
       message: "Reference images exceed the 12 MB combined limit",
     });
   }
   if (request.mode === "variation" && !request.variationDirection) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["variationDirection"],
       message: "Describe the requested variation",
     });
   }
   if (request.textPosition === "none" && (request.mainText || request.subText)) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["textPosition"],
       message: "No text space cannot be combined with supplied thumbnail text",
     });

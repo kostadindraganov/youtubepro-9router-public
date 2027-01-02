@@ -39,7 +39,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useWorkflow } from "@/lib/workflow-context";
 import { StarryBackground } from "@/components/ui/starry-background";
-import { VideoFormat, TargetAudience, CreatorPersona, scriptInputSchema, type ScriptInput, type ScriptResult } from "@shared/schema";
+import { VideoFormat, TargetAudience, CreatorPersona, scriptInputSchema, type ScriptInput, type ScriptFormInput, type ScriptResult } from "@shared/schema";
 
 const formatOptions = [
   { value: VideoFormat.SHORT, label: "YouTube Short (< 60 sec)", icon: "60s" },
@@ -1066,7 +1066,7 @@ export default function ScriptPage() {
     setActionError(null);
   };
 
-  const form = useForm<ScriptInput>({
+  const form = useForm<ScriptFormInput, unknown, ScriptInput>({
     resolver: zodResolver(scriptInputSchema),
     defaultValues: {
       topic: "",

@@ -236,14 +236,14 @@ export const researchInsightsRequestSchema = z.object({
   warnings: z.array(researchWarningSchema).max(20),
 }).strict().superRefine((data, ctx) => {
   if (data.provenance.query.trim() !== data.query.trim()) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["provenance", "query"], message: "Provenance query must match the active query" });
+    ctx.addIssue({ code: "custom", path: ["provenance", "query"], message: "Provenance query must match the active query" });
   }
   const videoIds = data.videos.map((video) => video.id);
   if (JSON.stringify(videoIds) !== JSON.stringify(data.provenance.orderedVideoIds)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["provenance", "orderedVideoIds"], message: "Ordered video IDs must match the active video records" });
+    ctx.addIssue({ code: "custom", path: ["provenance", "orderedVideoIds"], message: "Ordered video IDs must match the active video records" });
   }
   if (data.analytics.totalVideos !== data.videos.length) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["analytics", "totalVideos"], message: "Analytics sample size must match the active video records" });
+    ctx.addIssue({ code: "custom", path: ["analytics", "totalVideos"], message: "Analytics sample size must match the active video records" });
   }
 });
 
@@ -256,7 +256,7 @@ export const researchInsightsResponseSchema = researchInsightsContentSchema.exte
   response.evidenceClaims.forEach((claim, index) => {
     if (claim.snapshotId !== response.snapshotId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["evidenceClaims", index, "snapshotId"],
         message: "Evidence claim snapshot must match the response snapshot",
       });
@@ -292,7 +292,7 @@ export const scriptInputSchema = z.object({
 }).strict().superRefine((data, ctx) => {
   if (data.persona === CreatorPersona.OTHER && !data.customPersona) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: "Please describe the custom tone traits",
       path: ["customPersona"],
     });
@@ -300,6 +300,9 @@ export const scriptInputSchema = z.object({
 });
 
 export type ScriptInput = z.infer<typeof scriptInputSchema>;
+// Form fields hold the schema input (defaults not yet applied); the resolver
+// outputs ScriptInput. Zod 4 / resolvers 5 type these separately.
+export type ScriptFormInput = z.input<typeof scriptInputSchema>;
 
 export const scriptResultSchema = z.object({
   script: z.string(),
